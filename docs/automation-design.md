@@ -20,7 +20,7 @@ Each manual step worked, but each needed a different kind of judgment, and that 
 | Quote matching | Supplier mark = detail drawing + BOM item (OF-VFX10102-1 is pan item 1) | Thickness, size and qty differences; items not quoted | High for matching; flags need a person |
 | Cost split | Each line to a Cost Item; supplier freight to the most expensive part | None once the rule was stated | Full |
 | Weld meterage | Joint list per part, lengths from DXF outlines (true 1:1 mm), x sides x joints x qty | Sides and edges for every joint without a symbol (only the drive beam had symbols) | Medium: rules cover most joints, the rest is review |
-| Assembly hours | Weight bands per piece, set-up and clean-up by started tonne | Band thresholds; which piece is the base | High once rules are fixed |
+| Assembly hours | Weight bands per piece; set-up by started tonne; clean, pack and load by started tonne plus 2 min per item | Band thresholds; which piece is the base | High once rules are fixed |
 
 The main lesson is that rules Tony gave in chat ("longer edges welded both sides", "freight on the most expensive part") are the real asset. The system should store them as config, not bury them in scripts.
 
@@ -89,7 +89,8 @@ assembly:
     - {max_kg: 200, min: 60}
     - {max_kg: null, min: 90}
   setup_hours_per_started_tonne: 1
-  clean_pack_per_item_min: 2
+  clean_pack_hours_per_started_tonne: 1   # same tonnage logic as set-up
+  clean_pack_per_item_min: 2              # added on top, per piece (BOM qty)
   base_piece_minutes: 0
 cost_items:
   OF-VFX1009*: Pan
@@ -107,19 +108,19 @@ The app writes a new copy of Tony's .xlsm for each job and never edits the maste
 
 Two safe ways to write it, in order of preference:
 
-1. **Excel itself, driven by a script** (xlwings on Windows or Mac). Excel opens the template, the script fills cells, Excel saves. Everything in the workbook survives. Needs Excel on the machine running the app.
-2. **A paste-ready sheet** (what we did on Q60393). The app writes a separate workbook whose columns B to N match the Materials block, and Tony pastes across. Works anywhere, one manual step.
+1. **Excel itself, driven by a script** (xlwings on Windows or Mac). Excel opens the template, the script makes room in each block, fills cells, and Excel saves. Everything in the workbook survives. Needs Excel on the machine running the app.
+2. **A paste-ready sheet** (what we did on Q60393). The app writes a separate workbook whose columns B to N match the Materials block, and Tony pastes across. Works anywhere, one manual step. The sheet states how many rows each block needs, so Tony adds lines first.
 
 Where each output lands:
 
 | Template area | Filled from | Notes |
 | --- | --- | --- |
 | Materials block, cols B-N (Cost Item to Quote Validity) | `costing.csv` material lines | One row per quote line; blue = from quote, yellow = needs input |
-| Workshop Fabrication block, rows 13-20 (G hours, H minutes, I sell rate) | `hours.csv`, `welds.csv` | J cost stays the template formula (K x 0.8) |
+| Workshop Fabrication block (G hours, H minutes, I sell rate) | `hours.csv`, `welds.csv` | J cost stays the template formula (K x 0.8) |
 | Transport block | Not filled | Finished-product freight stays manual |
 | "2. Pricing Summary" | Read back only | App checks its SUMIFs match its own totals per Cost Item and reports any gap |
 
-A cell map (`config/template_map.yaml`) names the block start rows and columns, so a change to the template layout is a config edit. The review report goes beside the workbook and lists every flag, assumption and override for the job.
+The Materials block in the master has only seven data rows (5 to 11), then the "Add Mat line" row and the Workshop Fabrication header at row 13; Q60393 alone has more quote lines than that. So before filling, the app adds rows inside each block until there is room for every line, using the template's own "Add Mat line" and "Add Fab Line" action or inserting rows inside the block the same way. That keeps the row formulas, validation and the "2. Pricing Summary" SUMIF ranges growing with the block. Because blocks then move down, the cell map (`config/template_map.yaml`) finds each block by its header text ("Materials", "Workshop Fabrication", "Coatings") and names only columns, never fixed rows. The review report goes beside the workbook and lists every flag, assumption and override for the job.
 
 ## Weaknesses we hit and how the design handles them
 
